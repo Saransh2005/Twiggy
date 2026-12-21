@@ -230,19 +230,30 @@ export default function App() {
     setAuthError('');
     const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/signup';
     const body = authMode === 'login' ? { email, password } : { email, password, name: name || 'Twiggy User' };
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setAuthError(data.error || 'Authentication failed');
-      return;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const text = await res.text();
+      let data: { error?: string; token?: string; user?: UserProfile } = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        setAuthError(`Server returned ${res.status}: ${text.slice(0, 120)}`);
+        return;
+      }
+      if (!res.ok || !data.token || !data.user) {
+        setAuthError(data.error || `Authentication failed (${res.status})`);
+        return;
+      }
+      localStorage.setItem('twiggy_token', data.token);
+      setToken(data.token);
+      setUser(data.user);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Network error');
     }
-    localStorage.setItem('twiggy_token', data.token);
-    setToken(data.token);
-    setUser(data.user);
   }
 
   function handleLogout() {

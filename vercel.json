@@ -5,13 +5,13 @@
   "outputDirectory": "web/dist",
   "functions": {
     "api/index.ts": {
-      "includeFiles": "dataset/**"
+      "includeFiles": "{dataset/**,node_modules/node-sqlite3-wasm/**}"
     }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.ts" },
     { "source": "/mcp", "destination": "/api/index.ts" },
     { "source": "/health", "destination": "/api/index.ts" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/|mcp|health).*)", "destination": "/index.html" }
   ]
 }
