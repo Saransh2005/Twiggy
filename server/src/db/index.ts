@@ -1,7 +1,9 @@
 import Database from 'better-sqlite3';
 import path from 'node:path';
 
-const dbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'twiggy.db');
+const dbPath =
+  process.env.DATABASE_PATH ||
+  (process.env.VERCEL ? '/tmp/twiggy.db' : path.resolve(process.cwd(), 'twiggy.db'));
 
 let dbInstance: Database.Database | null = null;
 

@@ -24,8 +24,11 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const port = req.socket.localPort || process.env.PORT || 3000;
-  const mcpBaseUrl = `http://127.0.0.1:${port}`;
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const forwardedProto = req.headers['x-forwarded-proto'] || 'https';
+  const mcpBaseUrl = process.env.VERCEL
+    ? `${forwardedProto}://${forwardedHost || process.env.VERCEL_URL}`
+    : `http://127.0.0.1:${req.socket.localPort || process.env.PORT || 3000}`;
 
   const wantsStream = req.headers.accept?.includes('text/event-stream') || req.query.stream === 'true';
 

@@ -588,6 +588,14 @@ export function placeOrder(
 }
 
 function rowToOrder(row: Record<string, unknown>): Order {
+  let status = row.status as OrderStatus;
+  if (process.env.VERCEL && status !== 'CANCELLED' && status !== 'DELIVERED') {
+    const ageSec = (Date.now() - new Date(String(row.created_at)).getTime()) / 1000;
+    if (ageSec >= 50) status = 'DELIVERED';
+    else if (ageSec >= 35) status = 'OUT_FOR_DELIVERY';
+    else if (ageSec >= 20) status = 'PREPARING';
+    else if (ageSec >= 8) status = 'ACCEPTED';
+  }
   return {
     id: String(row.id),
     user_id: String(row.user_id),
@@ -597,7 +605,7 @@ function rowToOrder(row: Record<string, unknown>): Order {
     total_amount: Number(row.total_amount),
     delivery_address: String(row.delivery_address),
     eta_minutes: Number(row.eta_minutes),
-    status: row.status as OrderStatus,
+    status,
     confirmation_id: String(row.confirmation_id),
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
