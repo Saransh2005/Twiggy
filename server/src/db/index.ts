@@ -1,23 +1,113 @@
-import Database from 'better-sqlite3';
+import { Database as WasmDatabase } from 'node-sqlite3-wasm';
 import path from 'node:path';
 
 const dbPath =
   process.env.DATABASE_PATH ||
   (process.env.VERCEL ? '/tmp/twiggy.db' : path.resolve(process.cwd(), 'twiggy.db'));
 
-let dbInstance: Database.Database | null = null;
+export interface StatementWrapper {
+  run: (...args: unknown[]) => { changes: number; lastInsertRowid: number | bigint };
+  get: (...args: unknown[]) => unknown;
+  all: (...args: unknown[]) => unknown[];
+}
 
-export function getDb(): Database.Database {
+export interface DbWrapper {
+  exec: (sql: string) => void;
+  pragma: (clause: string) => void;
+  prepare: (sql: string) => StatementWrapper;
+  transaction: <T>(fn: () => T) => () => T;
+}
+
+function normalizeParams(args: unknown[]): unknown {
+  if (args.length === 0) return undefined;
+  if (args.length === 1 && args[0] !== null && typeof args[0] === 'object' && !Array.isArray(args[0])) {
+    const obj = args[0] as Record<string, unknown>;
+    const mapped: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      mapped[k.startsWith('@') || k.startsWith(':') || k.startsWith('$') ? k : `@${k}`] = v;
+    }
+    return mapped;
+  }
+  return args;
+}
+
+function wrapWasmDb(raw: WasmDatabase): DbWrapper {
+  return {
+    exec(sql: string) {
+      raw.exec(sql);
+    },
+    pragma(clause: string) {
+      try {
+        raw.exec(`PRAGMA ${clause}`);
+      } catch {
+        // Ignore unsupported PRAGMAs in WASM
+      }
+    },
+    prepare(sql: string): StatementWrapper {
+      return {
+        run(...args: unknown[]) {
+          const stmt = raw.prepare(sql);
+          try {
+            const params = normalizeParams(args);
+            const res = params !== undefined ? stmt.run(params as never) : stmt.run();
+            return { changes: Number(res.changes ?? 0), lastInsertRowid: res.lastInsertRowid ?? 0 };
+          } finally {
+            stmt.finalize();
+          }
+        },
+        get(...args: unknown[]) {
+          const stmt = raw.prepare(sql);
+          try {
+            const params = normalizeParams(args);
+            return params !== undefined ? stmt.get(params as never) ?? undefined : stmt.get() ?? undefined;
+          } finally {
+            stmt.finalize();
+          }
+        },
+        all(...args: unknown[]) {
+          const stmt = raw.prepare(sql);
+          try {
+            const params = normalizeParams(args);
+            return params !== undefined ? stmt.all(params as never) : stmt.all();
+          } finally {
+            stmt.finalize();
+          }
+        },
+      };
+    },
+    transaction<T>(fn: () => T): () => T {
+      return () => {
+        raw.exec('BEGIN');
+        try {
+          const result = fn();
+          raw.exec('COMMIT');
+          return result;
+        } catch (err) {
+          try {
+            raw.exec('ROLLBACK');
+          } catch {
+            // ignore rollback error
+          }
+          throw err;
+        }
+      };
+    },
+  };
+}
+
+let dbInstance: DbWrapper | null = null;
+
+export function getDb(): DbWrapper {
   if (!dbInstance) {
-    dbInstance = new Database(dbPath);
-    dbInstance.pragma('journal_mode = WAL');
+    const raw = new WasmDatabase(dbPath);
+    dbInstance = wrapWasmDb(raw);
     dbInstance.pragma('foreign_keys = ON');
     initSchema(dbInstance);
   }
   return dbInstance;
 }
 
-export function initSchema(db: Database.Database): void {
+export function initSchema(db: DbWrapper): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
