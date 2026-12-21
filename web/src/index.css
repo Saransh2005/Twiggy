@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --twiggy-red: #E63946;
+    --twiggy-orange: #FF5A1F;
+    --twiggy-charcoal: #171717;
+    --twiggy-warm-white: #FFFDFC;
+    --twiggy-soft-bg: #F8F8F8;
+    --twiggy-muted: #777777;
+    --twiggy-green: #0F9F6E;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--twiggy-warm-white);
+    color: var(--twiggy-charcoal);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
