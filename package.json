@@ -13,8 +13,8 @@
     "build": "npm --prefix web run build && tsc -p tsconfig.server.json",
     "start": "node dist/server/src/index.js",
     "seed": "tsx server/src/db/seed.ts",
-    "test": "rm -f /tmp/twiggy_test.db* && DATABASE_PATH=/tmp/twiggy_test.db tsx --test server/tests/*.test.ts",
-    "eval": "tsx evals/run_evals.ts"
+    "test": "rm -f /tmp/twiggy_test.db && MONGODB_URI= DATABASE_PATH=/tmp/twiggy_test.db tsx --test server/tests/*.test.ts",
+    "eval": "rm -f /tmp/twiggy_eval.db && MONGODB_URI= DATABASE_PATH=/tmp/twiggy_eval.db tsx evals/run_evals.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.11.0",
