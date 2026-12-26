@@ -315,8 +315,11 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
 
     const db = getDb();
     const insertRest = db.prepare(`
-      INSERT OR IGNORE INTO restaurants (id, name, city, cuisine, description, lat, lng, rating, open_hours, is_open, price_band)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, '10:00-23:00', 1, ?)
+      INSERT OR IGNORE INTO restaurants (id, name, city, address, cuisine, description, lat, lng, rating, open_hours, is_open, price_band)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '10:00-23:00', 1, ?)
+    `);
+    const updateAddress = db.prepare(`
+      UPDATE restaurants SET address = ? WHERE id = ? AND (address IS NULL OR address = '')
     `);
     const insertDish = db.prepare(`
       INSERT OR IGNORE INTO dishes (id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating)
@@ -337,6 +340,7 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
           restId,
           name,
           city,
+          r.display_name,
           cuisine,
           `${cuisine} kitchen near ${city}`,
           Number(r.lat),
@@ -344,6 +348,10 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
           rating,
           priceBand
         );
+
+        if (info.changes === 0) {
+          updateAddress.run(r.display_name, restId);
+        }
 
         if (info.changes > 0) {
           added++;

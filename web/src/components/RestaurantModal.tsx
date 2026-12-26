@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, Clock, Flame, Minus, Plus, Search, ShieldCheck, Star, X } from 'lucide-react';
+import { AlertTriangle, Clock, ExternalLink, Flame, MapPin, Minus, Plus, Search, ShieldCheck, Star, X } from 'lucide-react';
 import { CartState, DishItem, RestaurantCardData } from '../types';
 
 interface RestaurantModalProps {
@@ -88,8 +88,6 @@ export function RestaurantModal({
             <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-200 mt-1">
               <span>{restaurant.cuisine}</span>
               <span>•</span>
-              <span>{restaurant.city}</span>
-              <span>•</span>
               <span className="inline-flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" /> {restaurant.estimated_eta_minutes} mins
               </span>
@@ -97,6 +95,20 @@ export function RestaurantModal({
               <span className={restaurant.is_open ? 'text-emerald-300 font-semibold' : 'text-rose-300'}>
                 {restaurant.is_open ? `Open (${restaurant.open_hours})` : 'Closed'}
               </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-200 mt-1.5">
+              <span className="inline-flex items-center gap-1 truncate">
+                <MapPin className="w-3 h-3 text-[#FF5A1F] shrink-0" />
+                <span className="truncate">{restaurant.address || restaurant.city}</span>
+              </span>
+              <a
+                href={`https://www.google.com/maps?q=${restaurant.lat},${restaurant.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-white hover:underline font-semibold shrink-0"
+              >
+                Open in Maps <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
           </div>
         </div>

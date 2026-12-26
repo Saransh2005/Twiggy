@@ -43,14 +43,19 @@ export function findAllergenConflicts(dishAllergens: string[], userAllergens: st
 }
 
 function rowToRestaurant(row: Record<string, unknown>): Restaurant {
+  const city = String(row.city);
+  const lat = Number(row.lat);
+  const lng = Number(row.lng);
+  const rawAddr = row.address ? String(row.address).trim() : '';
   return {
     id: String(row.id),
     name: String(row.name),
-    city: String(row.city),
+    city,
+    address: rawAddr || `${city} • ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
     cuisine: String(row.cuisine),
     description: String(row.description),
-    lat: Number(row.lat),
-    lng: Number(row.lng),
+    lat,
+    lng,
     rating: Number(row.rating),
     open_hours: String(row.open_hours),
     is_open: Boolean(row.is_open),

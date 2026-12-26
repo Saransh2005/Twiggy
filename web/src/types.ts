@@ -41,6 +41,9 @@ export interface RestaurantCardData {
   id: string;
   name: string;
   city: string;
+  address?: string;
+  lat: number;
+  lng: number;
   cuisine: string;
   description: string;
   rating: number;

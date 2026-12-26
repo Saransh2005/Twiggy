@@ -128,6 +128,7 @@ export function initSchema(db: DbWrapper): void {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       city TEXT NOT NULL,
+      address TEXT NOT NULL DEFAULT '',
       cuisine TEXT NOT NULL,
       description TEXT NOT NULL,
       lat REAL NOT NULL,
@@ -212,4 +213,11 @@ export function initSchema(db: DbWrapper): void {
       created_at TEXT NOT NULL
     );
   `);
+
+  // Safe migration for existing SQLite databases created before address column was added
+  try {
+    db.exec(`ALTER TABLE restaurants ADD COLUMN address TEXT NOT NULL DEFAULT ''`);
+  } catch {
+    // Column already exists
+  }
 }

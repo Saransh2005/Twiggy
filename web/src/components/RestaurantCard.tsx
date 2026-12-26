@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Clock, Heart, MapPin, ShieldCheck, Star } from 'lucide-react';
+import { Clock, ExternalLink, Heart, MapPin, ShieldCheck, Star } from 'lucide-react';
 import { RestaurantCardData, getApproxDistanceKm, getRestaurantOffer } from '../types';
 
 interface RestaurantCardProps {
@@ -91,6 +91,25 @@ export function RestaurantCard({
               From ₹{minDishPrice} • {'₹'.repeat(restaurant.price_band)}
             </span>
           </div>
+
+          <div className="flex items-start justify-between gap-2 text-[11px] text-[#777777] mt-2">
+            <span className="inline-flex items-start gap-1 min-w-0">
+              <MapPin className="w-3 h-3 text-[#E63946] shrink-0 mt-0.5" />
+              <span className="line-clamp-1" title={restaurant.address || restaurant.city}>
+                {restaurant.address || restaurant.city}
+              </span>
+            </span>
+            <a
+              href={`https://www.google.com/maps?q=${restaurant.lat},${restaurant.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-0.5 text-[#E63946] hover:underline font-medium shrink-0"
+              title="View restaurant on Google Maps"
+            >
+              Map <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+          </div>
         </div>
 
         <div className="pt-2.5 border-t border-neutral-100 flex items-center justify-between text-[11px]">
@@ -99,8 +118,7 @@ export function RestaurantCard({
             {restaurant.matching_dishes_count} safe dishes
           </span>
           <span className="inline-flex items-center gap-1 text-[#777777]">
-            <MapPin className="w-3 h-3" />
-            {distKm} km
+            {distKm} km away
           </span>
         </div>
       </div>

@@ -29,6 +29,7 @@ export interface Restaurant {
   id: string;
   name: string;
   city: string;
+  address?: string;
   cuisine: string;
   description: string;
   lat: number;
