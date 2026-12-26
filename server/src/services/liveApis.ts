@@ -327,10 +327,15 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
     `);
 
     let added = 0;
+    const seenNames = new Set<string>();
     const tx = db.transaction(() => {
       for (const r of rows) {
-        const name = (r.name || r.display_name.split(',')[0] || '').trim();
-        if (!name || name.toLowerCase() === 'restaurant') continue;
+        const rawName = (r.name || r.display_name.split(',')[0] || '').trim();
+        if (!rawName || rawName.toLowerCase() === 'restaurant') continue;
+        const normKey = rawName.toLowerCase().replace(/s$/, '');
+        if (seenNames.has(normKey)) continue;
+        seenNames.add(normKey);
+        const name = rawName.charAt(0).toUpperCase() + rawName.slice(1);
         const restId = `OSM_${r.place_id}`;
         const cuisine = inferCuisine(name);
         const rating = Number((4.0 + ((r.place_id % 9) * 0.1)).toFixed(1));

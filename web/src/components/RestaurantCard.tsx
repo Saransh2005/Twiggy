@@ -100,7 +100,7 @@ export function RestaurantCard({
               </span>
             </span>
             <a
-              href={`https://www.google.com/maps?q=${restaurant.lat},${restaurant.lng}`}
+              href={`https://www.google.com/maps/search/?api=1&query=${restaurant.lat},${restaurant.lng}`}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}

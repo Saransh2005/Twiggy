@@ -69,7 +69,7 @@ export function RestaurantModal({
               className="w-full h-full object-cover"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
           <button
             onClick={onClose}
             aria-label="Close menu"
@@ -96,13 +96,13 @@ export function RestaurantModal({
                 {restaurant.is_open ? `Open (${restaurant.open_hours})` : 'Closed'}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-200 mt-1.5">
-              <span className="inline-flex items-center gap-1 truncate">
-                <MapPin className="w-3 h-3 text-[#FF5A1F] shrink-0" />
+            <div className="flex items-center justify-between gap-2 text-[11px] text-white mt-2 bg-black/40 backdrop-blur-xs px-2.5 py-1.5 rounded-xl border border-white/10">
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <MapPin className="w-3.5 h-3.5 text-[#FF5A1F] shrink-0" />
                 <span className="truncate">{restaurant.address || restaurant.city}</span>
               </span>
               <a
-                href={`https://www.google.com/maps?q=${restaurant.lat},${restaurant.lng}`}
+                href={`https://www.google.com/maps/search/?api=1&query=${restaurant.lat},${restaurant.lng}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-white hover:underline font-semibold shrink-0"
