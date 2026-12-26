@@ -1,4 +1,5 @@
 import { getDb } from '../db/index.js';
+import { syncLiveCatalogToMongo } from '../db/mongo.js';
 import { CITY_COORDS } from '../types.js';
 
 export interface LiveMeal {
@@ -413,6 +414,8 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
 
     let added = 0;
     const seenNames = new Set<string>();
+    const syncedRests: Array<Record<string, unknown>> = [];
+    const syncedDishes: Array<Record<string, unknown>> = [];
     const tx = db.transaction(() => {
       for (let i = 0; i < places.length; i++) {
         const p = places[i];
@@ -422,6 +425,8 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
 
         const cuisine = inferCuisine(`${p.name} ${p.cuisineHint || ''}`);
         const priceBand = (i % 3) + 1;
+        const openHours = p.openHours || '10:00-23:00';
+        const desc = `${cuisine} kitchen near ${city}`;
 
         const info = insertRest.run(
           p.id,
@@ -429,11 +434,11 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
           city,
           p.address,
           cuisine,
-          `${cuisine} kitchen near ${city}`,
+          desc,
           p.lat,
           p.lng,
           p.rating,
-          p.openHours || '10:00-23:00',
+          openHours,
           priceBand
         );
 
@@ -443,25 +448,55 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
 
         if (info.changes > 0) {
           added++;
+          syncedRests.push({
+            id: p.id,
+            name: p.name,
+            city,
+            address: p.address,
+            cuisine,
+            description: desc,
+            lat: p.lat,
+            lng: p.lng,
+            rating: p.rating,
+            open_hours: openHours,
+            is_open: 1,
+            price_band: priceBand,
+          });
           LIVE_MENU_TEMPLATES.forEach((tpl, idx) => {
+            const dishId = `${p.id}_D${idx + 1}`;
+            const price = tpl.price + (i % 4) * 10;
+            const allergensJson = JSON.stringify(tpl.allergens);
             insertDish.run(
-              `${p.id}_D${idx + 1}`,
+              dishId,
               p.id,
               tpl.suffix,
               tpl.veg_type,
               tpl.jain ? 1 : 0,
               tpl.spice,
-              JSON.stringify(tpl.allergens),
-              tpl.price + (i % 4) * 10,
+              allergensJson,
+              price,
               tpl.prep,
               tpl.rating
             );
+            syncedDishes.push({
+              id: dishId,
+              restaurant_id: p.id,
+              name: tpl.suffix,
+              veg_type: tpl.veg_type,
+              jain_friendly: tpl.jain ? 1 : 0,
+              spice_level: tpl.spice,
+              allergens: allergensJson,
+              price,
+              prep_minutes: tpl.prep,
+              rating: tpl.rating,
+            });
           });
         }
       }
     });
 
     tx();
+    void syncLiveCatalogToMongo(syncedRests, syncedDishes);
     nearbySyncCache.set(key, Date.now());
     return added;
   } catch {
