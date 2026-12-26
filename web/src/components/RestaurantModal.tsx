@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle, Clock, ExternalLink, Flame, MapPin, Minus, Plus, Search, ShieldCheck, Star, X } from 'lucide-react';
-import { CartState, DishItem, RestaurantCardData } from '../types';
+import { CartState, DishItem, RestaurantCardData, getRestaurantMapsUrl } from '../types';
 
 interface RestaurantModalProps {
   restaurant: RestaurantCardData;
@@ -102,7 +102,7 @@ export function RestaurantModal({
                 <span className="truncate">{restaurant.address || restaurant.city}</span>
               </span>
               <a
-                href={`https://www.google.com/maps/search/?api=1&query=${restaurant.lat},${restaurant.lng}`}
+                href={getRestaurantMapsUrl(restaurant)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-white hover:underline font-semibold shrink-0"

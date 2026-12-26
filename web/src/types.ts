@@ -150,3 +150,7 @@ export function getRestaurantOffer(id: string): string | null {
 export function getApproxDistanceKm(travelMinutes: number): string {
   return ((travelMinutes / 60) * 25).toFixed(1);
 }
+
+export function getRestaurantMapsUrl(restaurant: Pick<RestaurantCardData, 'name' | 'city'>): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name}, ${restaurant.city}`)}`;
+}

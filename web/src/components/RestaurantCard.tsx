@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Clock, ExternalLink, Heart, MapPin, ShieldCheck, Star } from 'lucide-react';
-import { RestaurantCardData, getApproxDistanceKm, getRestaurantOffer } from '../types';
+import { RestaurantCardData, getApproxDistanceKm, getRestaurantMapsUrl, getRestaurantOffer } from '../types';
 
 interface RestaurantCardProps {
   restaurant: RestaurantCardData;
@@ -100,7 +100,7 @@ export function RestaurantCard({
               </span>
             </span>
             <a
-              href={`https://www.google.com/maps/search/?api=1&query=${restaurant.lat},${restaurant.lng}`}
+              href={getRestaurantMapsUrl(restaurant)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
