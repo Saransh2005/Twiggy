@@ -136,9 +136,15 @@ export function searchRestaurants(user: User, params: SearchRestaurantsParams = 
   }
 
   const results: RestaurantSearchResult[] = [];
+  const seenLiveNames = new Set<string>();
 
   for (const rRow of rows) {
     const restaurant = rowToRestaurant(rRow);
+    if (restaurant.id.startsWith('OSM_') || restaurant.id.startsWith('G_')) {
+      const norm = restaurant.name.toLowerCase().replace(/s$/, '');
+      if (seenLiveNames.has(norm)) continue;
+      seenLiveNames.add(norm);
+    }
     if (!params.include_closed && !restaurant.is_open) continue;
     if (params.cuisine && !restaurant.cuisine.toLowerCase().includes(params.cuisine.toLowerCase())) continue;
     if (params.min_rating && restaurant.rating < params.min_rating) continue;

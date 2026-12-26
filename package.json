@@ -13,7 +13,7 @@
     "build": "npm --prefix web run build && tsc -p tsconfig.server.json",
     "start": "node dist/server/src/index.js",
     "seed": "tsx server/src/db/seed.ts",
-    "test": "tsx --test server/tests/*.test.ts",
+    "test": "rm -f /tmp/twiggy_test.db* && DATABASE_PATH=/tmp/twiggy_test.db tsx --test server/tests/*.test.ts",
     "eval": "tsx evals/run_evals.ts"
   },
   "dependencies": {
