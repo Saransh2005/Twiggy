@@ -26,7 +26,6 @@ import { LocationPickerModal } from './components/LocationPickerModal';
 import { ProfileModal } from './components/ProfileModal';
 import { GroupOrderModal } from './components/GroupOrderModal';
 
-const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
 const ALL_ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
 const CUISINES = ['South Indian', 'North Indian', 'Biryani', 'Chinese', 'Street Food', 'Desserts', 'Healthy'];
 
@@ -54,7 +53,6 @@ export default function App() {
   const [password, setPassword] = useState('twiggy123');
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
-  const [signupCity, setSignupCity] = useState('Bengaluru');
   const [signupDiet, setSignupDiet] = useState<DietType>('veg');
   const [signupAllergens, setSignupAllergens] = useState<string[]>([]);
   const [signupBudget, setSignupBudget] = useState(500);
@@ -263,7 +261,6 @@ export default function App() {
             email,
             password,
             name: name || 'Twiggy User',
-            city: signupCity,
             diet: signupDiet,
             allergens: signupAllergens,
             budget: Number(signupBudget) || 500,
@@ -292,6 +289,9 @@ export default function App() {
       setUser(data.user);
       if (data.mongo) setMongoStatus(data.mongo);
       if (Array.isArray(data.user.favorites)) setFavorites(data.user.favorites);
+      if (mode === 'signup') {
+        setLocationOpen(true);
+      }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Network error');
     } finally {
@@ -543,25 +543,14 @@ export default function App() {
               className="space-y-3.5"
             >
               {authMode === 'signup' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    placeholder="Full Name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                  <select
-                    value={signupCity}
-                    onChange={(e) => setSignupCity(e.target.value)}
-                    className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
-                  >
-                    {CITIES.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
+                <input
+                  type="text"
+                  placeholder="Full Name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
+                />
               )}
 
               <input
