@@ -3,49 +3,40 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
   Clock,
-  Copy,
   LogOut,
   MapPin,
   Search,
   ShoppingBag,
-  Sparkles,
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { DietType, RestaurantCardData, UserProfile } from '../types';
-
-const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
-const ALL_ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
+import { RestaurantCardData, UserProfile } from '../types';
 
 interface NavbarProps {
   user: UserProfile;
-  token: string;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   restaurants: RestaurantCardData[];
   totalCartItems: number;
   onOpenCart: () => void;
   onOpenLocationPicker: () => void;
-  onUpdateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  onOpenProfile: () => void;
   onLogout: () => void;
 }
 
 export function Navbar({
   user,
-  token,
   searchQuery,
   onSearchChange,
   restaurants,
   totalCartItems,
   onOpenCart,
   onOpenLocationPicker,
-  onUpdateProfile,
+  onOpenProfile,
   onLogout,
 }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
-  const [copiedToken, setCopiedToken] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('twiggy_recent_searches') || '[]');
@@ -234,8 +225,8 @@ export function Navbar({
           </button>
 
           <button
-            onClick={() => setShowProfile(!showProfile)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-neutral-200 hover:border-neutral-300 bg-white text-xs font-medium text-[#171717] transition"
+            onClick={onOpenProfile}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-neutral-200 hover:border-neutral-300 bg-white text-xs font-medium text-[#171717] transition cursor-pointer"
           >
             <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#E63946]/15 to-[#FF5A1F]/20 text-[#E63946] flex items-center justify-center">
               <UserIcon className="w-3.5 h-3.5" />
@@ -256,104 +247,6 @@ export function Navbar({
           </button>
         </div>
       </div>
-
-      {/* Expandable Profile & MCP Token Drawer */}
-      <AnimatePresence>
-        {showProfile && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden border-t border-neutral-200 bg-white"
-          >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
-              <div>
-                <label className="block text-[#777777] font-medium mb-1.5">City &amp; Diet Preference</label>
-                <div className="flex gap-2">
-                  <select
-                    value={user.city}
-                    onChange={(e) => onUpdateProfile({ city: e.target.value })}
-                    className="sm:hidden flex-1 bg-[#F8F8F8] border border-neutral-200 rounded-xl px-2.5 py-2"
-                  >
-                    {CITIES.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                  <select
-                    value={user.diet}
-                    onChange={(e) => onUpdateProfile({ diet: e.target.value as DietType })}
-                    className="flex-1 bg-[#F8F8F8] border border-neutral-200 rounded-xl px-2.5 py-2 font-medium"
-                  >
-                    <option value="veg">Pure Veg</option>
-                    <option value="jain">Jain Friendly</option>
-                    <option value="eggetarian">Eggetarian</option>
-                    <option value="nonveg">Non-Veg</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[#777777] font-medium mb-1.5">Delivery Address</label>
-                <input
-                  defaultValue={user.address}
-                  onBlur={(e) => onUpdateProfile({ address: e.target.value })}
-                  className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3 py-2"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[#777777] font-medium mb-1.5">Allergens (Protected in Code)</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {ALL_ALLERGENS.map((a) => {
-                    const active = user.allergens.includes(a);
-                    return (
-                      <button
-                        key={a}
-                        onClick={() =>
-                          onUpdateProfile({
-                            allergens: active ? user.allergens.filter((x) => x !== a) : [...user.allergens, a],
-                          })
-                        }
-                        className={`px-2 py-1 rounded-lg border transition ${
-                          active
-                            ? 'bg-rose-50 border-[#E63946] text-[#E63946] font-semibold'
-                            : 'bg-[#F8F8F8] border-neutral-200 text-[#777777] hover:border-neutral-300'
-                        }`}
-                      >
-                        {a}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[#777777] font-medium mb-1.5 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-[#FF5A1F]" /> MCP Bearer Token (`/mcp`)
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    readOnly
-                    value={token}
-                    className="flex-1 bg-[#F8F8F8] border border-neutral-200 rounded-xl px-2.5 py-1.5 font-mono text-[11px]"
-                  />
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(token);
-                      setCopiedToken(true);
-                      setTimeout(() => setCopiedToken(false), 1500);
-                    }}
-                    className="px-3 py-1.5 bg-[#171717] hover:bg-black text-white rounded-xl flex items-center gap-1 font-medium"
-                  >
-                    <Copy className="w-3 h-3" />
-                    {copiedToken ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </header>
   );
 }

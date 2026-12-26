@@ -8,10 +8,27 @@ export type OrderStatus =
   | 'DELIVERED'
   | 'CANCELLED';
 
+export interface SavedAddress {
+  id: string;
+  label: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+}
+
+export interface MongoStatusUI {
+  enabled: boolean;
+  connected: boolean;
+  dbName: string | null;
+  error: string | null;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
   name: string;
+  phone?: string;
   address: string;
   city: string;
   lat?: number;
@@ -19,6 +36,10 @@ export interface UserProfile {
   diet: DietType;
   allergens: string[];
   budget: number;
+  spice_preference?: number;
+  favorite_cuisines?: string[];
+  saved_addresses?: SavedAddress[];
+  favorites?: string[];
 }
 
 export interface DishItem {

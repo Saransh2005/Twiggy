@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
-import { Sparkles } from 'lucide-react';
+import { Eye, EyeOff, Sparkles } from 'lucide-react';
 import {
   CartState,
   ChatMessageUI,
+  DietType,
   FilterState,
   LiveWeatherUI,
+  MongoStatusUI,
   OrderUI,
   RestaurantCardData,
   ToolTrace,
@@ -21,6 +23,12 @@ import { GenieDrawer } from './components/GenieDrawer';
 import { CartDrawer } from './components/CartDrawer';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { LocationPickerModal } from './components/LocationPickerModal';
+import { ProfileModal } from './components/ProfileModal';
+import { GroupOrderModal } from './components/GroupOrderModal';
+
+const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
+const ALL_ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
+const CUISINES = ['South Indian', 'North Indian', 'Biryani', 'Chinese', 'Street Food', 'Desserts', 'Healthy'];
 
 const INITIAL_FILTERS: FilterState = {
   query: '',
@@ -38,10 +46,20 @@ const INITIAL_FILTERS: FilterState = {
 export default function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('twiggy_token'));
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [mongoStatus, setMongoStatus] = useState<MongoStatusUI | null>(null);
+
+  // Auth & Onboarding State
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('demo@twiggy.in');
   const [password, setPassword] = useState('twiggy123');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
+  const [signupCity, setSignupCity] = useState('Bengaluru');
+  const [signupDiet, setSignupDiet] = useState<DietType>('veg');
+  const [signupAllergens, setSignupAllergens] = useState<string[]>([]);
+  const [signupBudget, setSignupBudget] = useState(500);
+  const [signupCuisines, setSignupCuisines] = useState<string[]>(['South Indian', 'Biryani']);
+  const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
   // Discovery & Filters
@@ -58,10 +76,15 @@ export default function App() {
     }
   });
 
-  // Drawers & Toasts
+  // Drawers & Modals
   const [genieOpen, setGenieOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [groupOrderId, setGroupOrderId] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('group');
+  });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Cart & Orders
@@ -179,6 +202,10 @@ export default function App() {
     if (res.ok) {
       const data = await res.json();
       setUser(data.user);
+      if (data.mongo) setMongoStatus(data.mongo);
+      if (Array.isArray(data.user?.favorites) && data.user.favorites.length > 0) {
+        setFavorites(data.user.favorites);
+      }
     } else {
       localStorage.removeItem('twiggy_token');
       setToken(null);
@@ -225,11 +252,23 @@ export default function App() {
     }
   }
 
-  async function handleAuth(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitAuth(mode: 'login' | 'signup', overrideEmail?: string, overridePassword?: string) {
     setAuthError('');
-    const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/signup';
-    const body = authMode === 'login' ? { email, password } : { email, password, name: name || 'Twiggy User' };
+    setAuthLoading(true);
+    const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
+    const body =
+      mode === 'login'
+        ? { email: overrideEmail ?? email, password: overridePassword ?? password }
+        : {
+            email,
+            password,
+            name: name || 'Twiggy User',
+            city: signupCity,
+            diet: signupDiet,
+            allergens: signupAllergens,
+            budget: Number(signupBudget) || 500,
+            favorite_cuisines: signupCuisines,
+          };
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -237,7 +276,7 @@ export default function App() {
         body: JSON.stringify(body),
       });
       const text = await res.text();
-      let data: { error?: string; token?: string; user?: UserProfile } = {};
+      let data: { error?: string; token?: string; user?: UserProfile; mongo?: MongoStatusUI } = {};
       try {
         data = JSON.parse(text);
       } catch {
@@ -251,8 +290,12 @@ export default function App() {
       localStorage.setItem('twiggy_token', data.token);
       setToken(data.token);
       setUser(data.user);
+      if (data.mongo) setMongoStatus(data.mongo);
+      if (Array.isArray(data.user.favorites)) setFavorites(data.user.favorites);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Network error');
+    } finally {
+      setAuthLoading(false);
     }
   }
 
@@ -260,6 +303,7 @@ export default function App() {
     localStorage.removeItem('twiggy_token');
     setToken(null);
     setUser(null);
+    setProfileOpen(false);
   }
 
   async function updateProfile(patch: Partial<UserProfile>) {
@@ -272,7 +316,8 @@ export default function App() {
     if (res.ok) {
       const data = await res.json();
       setUser(data.user);
-      pushToast('success', 'Profile preferences updated');
+      if (data.mongo) setMongoStatus(data.mongo);
+      pushToast('success', 'Profile saved');
     }
   }
 
@@ -327,10 +372,25 @@ export default function App() {
     }
   }
 
+  async function reorderAction(orderId: string) {
+    if (!token) return;
+    const res = await fetch(`/api/orders/${orderId}/reorder`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setCart(data.cart);
+      setCartOpen(true);
+      pushToast('success', 'Items added to your cart for reorder');
+    }
+  }
+
   function toggleFavorite(id: string) {
     const next = favorites.includes(id) ? favorites.filter((f) => f !== id) : [...favorites, id];
     setFavorites(next);
     localStorage.setItem('twiggy_favorites', JSON.stringify(next));
+    void updateProfile({ favorites: next });
   }
 
   async function sendGenieMessage(text: string) {
@@ -434,9 +494,9 @@ export default function App() {
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            className="w-full max-w-md bg-white border border-neutral-200/80 rounded-3xl p-8 shadow-xl"
+            className={`w-full ${authMode === 'signup' ? 'max-w-lg' : 'max-w-md'} bg-white border border-neutral-200/80 rounded-3xl p-7 shadow-xl`}
           >
-            <div className="flex items-center gap-3 mb-6">
+            <div className="flex items-center gap-3 mb-5">
               <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#E63946] to-[#FF5A1F] flex items-center justify-center shadow-md">
                 <Sparkles className="w-6 h-6 text-white" />
               </div>
@@ -450,33 +510,60 @@ export default function App() {
 
             <div className="flex gap-2 mb-5 bg-[#F8F8F8] p-1 rounded-xl">
               <button
-                onClick={() => setAuthMode('login')}
-                className={`flex-1 py-2 text-xs rounded-lg font-semibold transition ${
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+                className={`flex-1 py-2 text-xs rounded-lg font-semibold transition cursor-pointer ${
                   authMode === 'login' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#777777]'
                 }`}
               >
                 Log in
               </button>
               <button
-                onClick={() => setAuthMode('signup')}
-                className={`flex-1 py-2 text-xs rounded-lg font-semibold transition ${
+                onClick={() => {
+                  setAuthMode('signup');
+                  setAuthError('');
+                  setEmail('');
+                  setPassword('');
+                }}
+                className={`flex-1 py-2 text-xs rounded-lg font-semibold transition cursor-pointer ${
                   authMode === 'signup' ? 'bg-white text-[#171717] shadow-xs' : 'text-[#777777]'
                 }`}
               >
-                Sign up
+                Create Personalized Profile
               </button>
             </div>
 
-            <form onSubmit={handleAuth} className="space-y-3.5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitAuth(authMode);
+              }}
+              className="space-y-3.5"
+            >
               {authMode === 'signup' && (
-                <input
-                  type="text"
-                  placeholder="Full Name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    placeholder="Full Name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                  <select
+                    value={signupCity}
+                    onChange={(e) => setSignupCity(e.target.value)}
+                    className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
               )}
+
               <input
                 type="email"
                 placeholder="Email"
@@ -485,25 +572,134 @@ export default function App() {
                 required
                 className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
               />
-              <input
-                type="password"
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-              {authError && <p className="text-xs text-[#E63946]">{authError}</p>}
+
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Password (min 4 chars)"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3.5 py-2.5 pr-10 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777777]"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+
+              {authMode === 'signup' && (
+                <div className="space-y-3 pt-1 border-t border-neutral-100 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[#777777] font-semibold mb-1">Diet</label>
+                      <select
+                        value={signupDiet}
+                        onChange={(e) => setSignupDiet(e.target.value as DietType)}
+                        className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3 py-2"
+                      >
+                        <option value="veg">Pure Veg</option>
+                        <option value="jain">Jain Friendly</option>
+                        <option value="eggetarian">Eggetarian</option>
+                        <option value="nonveg">Non-Veg</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[#777777] font-semibold mb-1">Default Budget (₹)</label>
+                      <input
+                        type="number"
+                        value={signupBudget}
+                        onChange={(e) => setSignupBudget(Number(e.target.value))}
+                        className="w-full bg-[#F8F8F8] border border-neutral-200 rounded-xl px-3 py-2"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[#777777] font-semibold mb-1">Allergens (Optional)</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ALL_ALLERGENS.map((a) => {
+                        const active = signupAllergens.includes(a);
+                        return (
+                          <button
+                            key={a}
+                            type="button"
+                            onClick={() =>
+                              setSignupAllergens(
+                                active ? signupAllergens.filter((x) => x !== a) : [...signupAllergens, a]
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-lg border capitalize cursor-pointer ${
+                              active
+                                ? 'bg-rose-50 border-[#E63946] text-[#E63946] font-semibold'
+                                : 'bg-[#F8F8F8] border-neutral-200 text-[#777777]'
+                            }`}
+                          >
+                            {a.replace('_', ' ')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[#777777] font-semibold mb-1">Favorite Cuisines</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CUISINES.map((c) => {
+                        const active = signupCuisines.includes(c);
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() =>
+                              setSignupCuisines(
+                                active ? signupCuisines.filter((x) => x !== c) : [...signupCuisines, c]
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-lg border cursor-pointer ${
+                              active
+                                ? 'bg-[#171717] text-white border-[#171717]'
+                                : 'bg-white border-neutral-200 text-[#171717]'
+                            }`}
+                          >
+                            {c}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {authError && <p className="text-xs text-[#E63946] font-medium">{authError}</p>}
+
               <button
                 type="submit"
-                className="w-full bg-[#E63946] hover:bg-[#d12f3b] text-white font-semibold py-3 rounded-xl text-sm shadow-sm transition cursor-pointer"
+                disabled={authLoading}
+                className="w-full bg-[#E63946] hover:bg-[#d12f3b] disabled:opacity-60 text-white font-semibold py-3 rounded-xl text-sm shadow-sm transition cursor-pointer"
               >
-                {authMode === 'login' ? 'Continue to Twiggy' : 'Create Account'}
+                {authLoading
+                  ? 'Please wait...'
+                  : authMode === 'login'
+                  ? 'Log in to Twiggy'
+                  : 'Create Personalized Account'}
               </button>
             </form>
-            <p className="text-xs text-[#777777] mt-4 text-center">
-              Demo account: <span className="text-[#171717] font-semibold">demo@twiggy.in / twiggy123</span>
-            </p>
+
+            {authMode === 'login' && (
+              <div className="mt-4 pt-4 border-t border-neutral-100 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => submitAuth('login', 'demo@twiggy.in', 'twiggy123')}
+                  className="w-full py-2.5 rounded-xl bg-[#F8F8F8] hover:bg-neutral-200/70 text-[#171717] text-xs font-semibold border border-neutral-200 transition cursor-pointer"
+                >
+                  One-Click Demo Login (demo@twiggy.in)
+                </button>
+              </div>
+            )}
           </motion.div>
         </div>
       </MotionConfig>
@@ -519,14 +715,13 @@ export default function App() {
 
         <Navbar
           user={user}
-          token={token}
           searchQuery={filters.query}
           onSearchChange={(q) => setFilters((f) => ({ ...f, query: q }))}
           restaurants={restaurants}
           totalCartItems={totalCartItems}
           onOpenCart={() => setCartOpen(true)}
           onOpenLocationPicker={() => setLocationOpen(true)}
-          onUpdateProfile={updateProfile}
+          onOpenProfile={() => setProfileOpen(true)}
           onLogout={handleLogout}
         />
 
@@ -559,7 +754,7 @@ export default function App() {
           />
 
           <RestaurantSections
-            city={user.city}
+            user={user}
             restaurants={restaurants}
             loading={loadingRestaurants}
             favorites={favorites}
@@ -638,6 +833,40 @@ export default function App() {
             token={token}
             onClose={() => setLocationOpen(false)}
             onConfirmLocation={updateProfile}
+          />
+        )}
+
+        {profileOpen && (
+          <ProfileModal
+            user={user}
+            token={token}
+            mongoStatus={mongoStatus}
+            orders={orders}
+            restaurants={restaurants}
+            favorites={favorites}
+            onClose={() => setProfileOpen(false)}
+            onUpdateProfile={updateProfile}
+            onOpenLocationPicker={() => setLocationOpen(true)}
+            onReorder={reorderAction}
+            onSelectRestaurant={setActiveRestaurant}
+            onLogout={handleLogout}
+          />
+        )}
+
+        {groupOrderId && (
+          <GroupOrderModal
+            groupId={groupOrderId}
+            token={token}
+            restaurants={restaurants}
+            onClose={() => {
+              setGroupOrderId(null);
+              window.history.replaceState({}, '', '/');
+            }}
+            onImportSuccess={async () => {
+              await fetchCart(token);
+              setCartOpen(true);
+              pushToast('success', 'Imported group items into your cart');
+            }}
           />
         )}
       </div>

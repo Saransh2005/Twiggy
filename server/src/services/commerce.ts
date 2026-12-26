@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { getDb } from '../db/index.js';
+import { syncCartToMongo, syncOrderToMongo } from '../db/mongo.js';
 import { CITY_COORDS, CartItem, DietType, Dish, Order, OrderItem, OrderStatus, Restaurant, User } from '../types.js';
 
 export const orderEvents = new EventEmitter();
@@ -402,7 +403,12 @@ export function addToCart(
     ).run(`ci_${crypto.randomUUID().slice(0, 10)}`, user.id, dish.id, restaurant.id, quantity, new Date().toISOString());
   }
 
-  return viewCart(user);
+  const updatedCart = viewCart(user);
+  void syncCartToMongo(
+    user.id,
+    updatedCart.items.map((i) => ({ dish_id: i.dish_id, restaurant_id: i.restaurant_id, quantity: i.quantity }))
+  );
+  return updatedCart;
 }
 
 export function updateCartItemQuantity(user: User, dishId: string, quantity: number): ReturnType<typeof viewCart> {
@@ -412,12 +418,18 @@ export function updateCartItemQuantity(user: User, dishId: string, quantity: num
   } else {
     db.prepare('UPDATE cart_items SET quantity = ? WHERE user_id = ? AND dish_id = ?').run(quantity, user.id, dishId);
   }
-  return viewCart(user);
+  const updatedCart = viewCart(user);
+  void syncCartToMongo(
+    user.id,
+    updatedCart.items.map((i) => ({ dish_id: i.dish_id, restaurant_id: i.restaurant_id, quantity: i.quantity }))
+  );
+  return updatedCart;
 }
 
 export function clearCart(user: User): void {
   const db = getDb();
   db.prepare('DELETE FROM cart_items WHERE user_id = ?').run(user.id);
+  void syncCartToMongo(user.id, []);
 }
 
 function computeCartHash(userId: string, items: CartItem[], totalAmount: number, address: string): string {
@@ -593,6 +605,8 @@ export function placeOrder(
   placeTx();
 
   const order = trackOrder(user, orderId);
+  void syncOrderToMongo(order);
+  void syncCartToMongo(user.id, []);
   orderEvents.emit(`order:${order.id}`, order);
   orderEvents.emit(`user:${user.id}:orders`, order);
   return order;
@@ -659,6 +673,7 @@ export function cancelOrder(user: User, orderId: string): Order {
     user.id
   );
   const updated = trackOrder(user, orderId);
+  void syncOrderToMongo(updated);
   orderEvents.emit(`order:${updated.id}`, updated);
   orderEvents.emit(`user:${user.id}:orders`, updated);
   return updated;

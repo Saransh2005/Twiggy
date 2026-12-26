@@ -4,6 +4,7 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ensureSeeded } from './db/seed.js';
+import { ensureMongoReady, getMongoStatus } from './db/mongo.js';
 import authRoutes from './routes/auth.js';
 import evalRoutes from './routes/eval.js';
 import commerceRoutes from './routes/commerce.js';
@@ -17,8 +18,13 @@ export function createApp() {
   app.use(cors());
   app.use(express.json({ limit: '1mb' }));
 
+  app.use(async (_req, _res, next) => {
+    await ensureMongoReady();
+    next();
+  });
+
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'twiggy-genie' });
+    res.json({ status: 'ok', service: 'twiggy-genie', mongodb: getMongoStatus() });
   });
 
   app.use('/api/auth', authRoutes);

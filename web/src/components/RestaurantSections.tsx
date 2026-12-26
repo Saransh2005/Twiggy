@@ -1,10 +1,10 @@
 import React from 'react';
 import { Sparkles, Utensils } from 'lucide-react';
-import { RestaurantCardData } from '../types';
+import { RestaurantCardData, UserProfile } from '../types';
 import { RestaurantCard } from './RestaurantCard';
 
 interface RestaurantSectionsProps {
-  city: string;
+  user: UserProfile;
   restaurants: RestaurantCardData[];
   loading: boolean;
   favorites: string[];
@@ -14,7 +14,7 @@ interface RestaurantSectionsProps {
 }
 
 export function RestaurantSections({
-  city,
+  user,
   restaurants,
   loading,
   favorites,
@@ -59,6 +59,12 @@ export function RestaurantSections({
     );
   }
 
+  const favCuisines = user.favorite_cuisines || [];
+  const recommended = favCuisines.length
+    ? restaurants
+        .filter((r) => favCuisines.some((c) => r.cuisine.toLowerCase().includes(c.toLowerCase())))
+        .slice(0, 4)
+    : [];
   const trending = [...restaurants].sort((a, b) => b.rating - a.rating).slice(0, 4);
   const fastest = [...restaurants]
     .sort((a, b) => a.estimated_eta_minutes - b.estimated_eta_minutes)
@@ -66,7 +72,34 @@ export function RestaurantSections({
 
   return (
     <div id="restaurants-section" className="space-y-10">
-      {/* Trending This Week */}
+      {/* Personalized Recommended For You */}
+      {recommended.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#171717]">
+                Recommended for {user.name.split(' ')[0]}
+              </h2>
+              <p className="text-xs text-[#777777]">
+                Tailored to your favourites ({favCuisines.join(', ')}) &amp; {user.diet} profile
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {recommended.map((r) => (
+              <RestaurantCard
+                key={`rec-${r.id}`}
+                restaurant={r}
+                isFavorite={favorites.includes(r.id)}
+                onToggleFavorite={onToggleFavorite}
+                onSelect={onSelectRestaurant}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Popular Restaurants */}
       {restaurants.length >= 4 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -74,7 +107,7 @@ export function RestaurantSections({
               <h2 className="font-display text-xl sm:text-2xl font-bold text-[#171717]">
                 Popular Restaurants Near You
               </h2>
-              <p className="text-xs text-[#777777]">Top-rated kitchens in {city} matching your profile</p>
+              <p className="text-xs text-[#777777]">Top-rated kitchens in {user.city} matching your profile</p>
             </div>
             <span className="text-xs font-semibold text-[#777777]">{restaurants.length} places</span>
           </div>

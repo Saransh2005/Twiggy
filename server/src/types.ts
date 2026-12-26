@@ -8,11 +8,21 @@ export type OrderStatus =
   | 'DELIVERED'
   | 'CANCELLED';
 
+export interface SavedAddress {
+  id: string;
+  label: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+}
+
 export interface User {
   id: string;
   email: string;
   password_hash: string;
   name: string;
+  phone?: string;
   address: string;
   city: string;
   lat: number;
@@ -20,6 +30,10 @@ export interface User {
   diet: DietType;
   allergens: string[];
   budget: number;
+  spice_preference: number; // 1 (mild) to 5 (extra spicy)
+  favorite_cuisines: string[];
+  saved_addresses: SavedAddress[];
+  favorites: string[];
   created_at: string;
 }
 

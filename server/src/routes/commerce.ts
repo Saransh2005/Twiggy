@@ -218,6 +218,24 @@ router.post('/orders/:id/cancel', requireAuth, (req: AuthenticatedRequest, res) 
   }
 });
 
+router.post('/orders/:id/reorder', requireAuth, (req: AuthenticatedRequest, res) => {
+  try {
+    const order = trackOrder(req.user!, String(req.params.id));
+    clearCart(req.user!);
+    const skipped: Array<{ dish_name: string; reason: string }> = [];
+    for (const item of order.items) {
+      try {
+        addToCart(req.user!, item.dish_id, item.quantity);
+      } catch (err) {
+        skipped.push({ dish_name: item.dish_name, reason: err instanceof Error ? err.message : 'Skipped' });
+      }
+    }
+    res.json({ cart: viewCart(req.user!), skipped });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
 // G3: Live order tracking via Server-Sent Events (SSE)
 router.get('/orders/:id/stream', requireAuth, (req: AuthenticatedRequest, res) => {
   try {

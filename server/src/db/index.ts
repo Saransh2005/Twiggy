@@ -114,6 +114,7 @@ export function initSchema(db: DbWrapper): void {
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       name TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
       address TEXT NOT NULL,
       city TEXT NOT NULL,
       lat REAL NOT NULL,
@@ -121,6 +122,10 @@ export function initSchema(db: DbWrapper): void {
       diet TEXT NOT NULL CHECK (diet IN ('veg', 'jain', 'eggetarian', 'nonveg')),
       allergens TEXT NOT NULL DEFAULT '[]',
       budget INTEGER NOT NULL DEFAULT 500,
+      spice_preference INTEGER NOT NULL DEFAULT 3,
+      favorite_cuisines TEXT NOT NULL DEFAULT '[]',
+      saved_addresses TEXT NOT NULL DEFAULT '[]',
+      favorites TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL
     );
 
@@ -214,10 +219,20 @@ export function initSchema(db: DbWrapper): void {
     );
   `);
 
-  // Safe migration for existing SQLite databases created before address column was added
-  try {
-    db.exec(`ALTER TABLE restaurants ADD COLUMN address TEXT NOT NULL DEFAULT ''`);
-  } catch {
-    // Column already exists
+  // Safe migration for existing SQLite databases
+  const migrations = [
+    `ALTER TABLE restaurants ADD COLUMN address TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN spice_preference INTEGER NOT NULL DEFAULT 3`,
+    `ALTER TABLE users ADD COLUMN favorite_cuisines TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE users ADD COLUMN saved_addresses TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE users ADD COLUMN favorites TEXT NOT NULL DEFAULT '[]'`,
+  ];
+  for (const sql of migrations) {
+    try {
+      db.exec(sql);
+    } catch {
+      // Column already exists
+    }
   }
 }
