@@ -291,32 +291,117 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
     return 0;
   }
 
-  const delta = 0.08; // ~8-9 km bounding box around user pin
-  const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
-  const url = `https://nominatim.openstreetmap.org/search?q=restaurant&format=json&limit=16&viewbox=${viewbox}&bounded=1&addressdetails=1`;
+  const db = getDb();
+  // Remove previously cached unverified lowercase junk nodes like 'germanus'
+  try {
+    db.exec(`DELETE FROM dishes WHERE restaurant_id IN (SELECT id FROM restaurants WHERE id LIKE 'OSM_%' AND LOWER(name) = 'germanus')`);
+    db.exec(`DELETE FROM restaurants WHERE id LIKE 'OSM_%' AND LOWER(name) = 'germanus'`);
+  } catch {
+    // ignore cleanup error if referenced by existing order
+  }
+
+  const googleKey = process.env.GOOGLE_PLACES_API_KEY;
+  type NearbyPlaceInput = {
+    id: string;
+    name: string;
+    address: string;
+    lat: number;
+    lng: number;
+    rating: number;
+    cuisineHint?: string;
+    openHours?: string;
+  };
+  const places: NearbyPlaceInput[] = [];
+
+  if (googleKey) {
+    try {
+      const gUrl = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${lat},${lng}&radius=5000&type=restaurant&key=${encodeURIComponent(googleKey)}`;
+      const json = (await fetchJsonWithTimeout(gUrl, 6500)) as {
+        results?: Array<{
+          place_id: string;
+          name: string;
+          vicinity?: string;
+          rating?: number;
+          geometry?: { location: { lat: number; lng: number } };
+        }>;
+      };
+      for (const p of json.results || []) {
+        if (!p.geometry?.location) continue;
+        places.push({
+          id: `G_${p.place_id}`,
+          name: p.name,
+          address: p.vicinity || city,
+          lat: p.geometry.location.lat,
+          lng: p.geometry.location.lng,
+          rating: p.rating ?? 4.2,
+        });
+      }
+    } catch {
+      // Fall back to OpenStreetMap Nominatim below
+    }
+  }
+
+  if (places.length === 0) {
+    const delta = 0.08; // ~8-9 km bounding box around user pin
+    const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
+    const urls = [
+      `https://nominatim.openstreetmap.org/search?q=restaurant&format=json&limit=16&viewbox=${viewbox}&bounded=1&addressdetails=1&extratags=1`,
+      `https://nominatim.openstreetmap.org/search?q=cafe&format=json&limit=8&viewbox=${viewbox}&bounded=1&addressdetails=1&extratags=1`,
+    ];
+
+    for (const url of urls) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6500);
+        const res = await fetch(url, {
+          headers: { 'User-Agent': 'TwiggyGenie/1.0' },
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+
+        const rows = (await res.json()) as Array<{
+          place_id: number;
+          name?: string;
+          display_name: string;
+          lat: string;
+          lon: string;
+          extratags?: Record<string, string> | null;
+        }>;
+
+        for (const r of rows) {
+          const rawName = (r.name || r.display_name.split(',')[0] || '').trim();
+          if (!rawName || rawName.toLowerCase() === 'restaurant') continue;
+          // Skip unverified single-word/all-lowercase OSM spam nodes without metadata
+          const hasMetadata = Boolean(
+            r.extratags && (r.extratags.cuisine || r.extratags.phone || r.extratags.opening_hours || r.extratags.food)
+          );
+          if (!hasMetadata && rawName === rawName.toLowerCase()) continue;
+          if (/\d/.test(rawName) && !hasMetadata) continue;
+
+          places.push({
+            id: `OSM_${r.place_id}`,
+            name: rawName.charAt(0).toUpperCase() + rawName.slice(1),
+            address: r.display_name,
+            lat: Number(r.lat),
+            lng: Number(r.lon),
+            rating: Number((4.0 + ((r.place_id % 9) * 0.1)).toFixed(1)),
+            cuisineHint: r.extratags?.cuisine,
+            openHours: r.extratags?.opening_hours,
+          });
+        }
+      } catch {
+        // continue
+      }
+    }
+  }
+
+  if (places.length === 0) return 0;
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6500);
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'TwiggyGenie/1.0' },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) return 0;
-
-    const rows = (await res.json()) as Array<{
-      place_id: number;
-      name?: string;
-      display_name: string;
-      lat: string;
-      lon: string;
-    }>;
-
-    const db = getDb();
     const insertRest = db.prepare(`
       INSERT OR IGNORE INTO restaurants (id, name, city, address, cuisine, description, lat, lng, rating, open_hours, is_open, price_band)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '10:00-23:00', 1, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
     `);
     const updateAddress = db.prepare(`
       UPDATE restaurants SET address = ? WHERE id = ? AND (address IS NULL OR address = '')
@@ -329,47 +414,45 @@ export async function syncLiveNearbyRestaurants(lat: number, lng: number, city: 
     let added = 0;
     const seenNames = new Set<string>();
     const tx = db.transaction(() => {
-      for (const r of rows) {
-        const rawName = (r.name || r.display_name.split(',')[0] || '').trim();
-        if (!rawName || rawName.toLowerCase() === 'restaurant') continue;
-        const normKey = rawName.toLowerCase().replace(/s$/, '');
+      for (let i = 0; i < places.length; i++) {
+        const p = places[i];
+        const normKey = p.name.toLowerCase().replace(/s$/, '');
         if (seenNames.has(normKey)) continue;
         seenNames.add(normKey);
-        const name = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-        const restId = `OSM_${r.place_id}`;
-        const cuisine = inferCuisine(name);
-        const rating = Number((4.0 + ((r.place_id % 9) * 0.1)).toFixed(1));
-        const priceBand = (r.place_id % 3) + 1;
+
+        const cuisine = inferCuisine(`${p.name} ${p.cuisineHint || ''}`);
+        const priceBand = (i % 3) + 1;
 
         const info = insertRest.run(
-          restId,
-          name,
+          p.id,
+          p.name,
           city,
-          r.display_name,
+          p.address,
           cuisine,
           `${cuisine} kitchen near ${city}`,
-          Number(r.lat),
-          Number(r.lon),
-          rating,
+          p.lat,
+          p.lng,
+          p.rating,
+          p.openHours || '10:00-23:00',
           priceBand
         );
 
         if (info.changes === 0) {
-          updateAddress.run(r.display_name, restId);
+          updateAddress.run(p.address, p.id);
         }
 
         if (info.changes > 0) {
           added++;
           LIVE_MENU_TEMPLATES.forEach((tpl, idx) => {
             insertDish.run(
-              `${restId}_D${idx + 1}`,
-              restId,
+              `${p.id}_D${idx + 1}`,
+              p.id,
               tpl.suffix,
               tpl.veg_type,
               tpl.jain ? 1 : 0,
               tpl.spice,
               JSON.stringify(tpl.allergens),
-              tpl.price + (r.place_id % 4) * 10,
+              tpl.price + (i % 4) * 10,
               tpl.prep,
               tpl.rating
             );
